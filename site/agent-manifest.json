@@ -1,0 +1,79 @@
+{
+  "brand": "Runtime Drift and Callability Desk",
+  "networks": [
+    {
+      "name": "runtime_drift_desk",
+      "front_man": "drift_desk_assistant",
+      "hocon": "./runtime_drift_desk.network.json",
+      "description": "Checks whether a published Open Agentic Web site has a stale browser runtime or a network partner sites cannot actually call.",
+      "tags": [
+        "agentified-website",
+        "runtime-drift",
+        "callability"
+      ],
+      "sample_queries": [
+        "Inspect the stale runtime preset and explain why older runtimes hit Duplicate website tool.",
+        "Load the Stage 1 pass versus runtime refusal preset and list the exact missing tool references.",
+        "Show the current desk report summary and score."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Read-only inspection desk; does not initiate outbound partner agent calls."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "runtime_drift_desk",
+    "front_man": "drift_desk_assistant",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#0f4c5c"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "runtime_drift_desk",
+        "front_man": "drift_desk_assistant",
+        "aliases": [
+          "runtime_drift_desk",
+          "drift_desk_assistant"
+        ],
+        "url": "runtime_drift_desk"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_desk_state",
+      "load_preset",
+      "audit_snapshot_json",
+      "inspect_live_url"
+    ]
+  }
+}

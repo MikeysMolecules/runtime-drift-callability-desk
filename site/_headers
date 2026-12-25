@@ -1,0 +1,41 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https:; worker-src 'self'; frame-src 'self' https:; object-src 'none'; base-uri 'self'
+
+/index.html
+  X-Frame-Options: SAMEORIGIN
+
+/
+  X-Frame-Options: SAMEORIGIN
+
+/agent-manifest.json
+  Access-Control-Allow-Origin: *
+
+/*.network.json
+  Access-Control-Allow-Origin: *
+
+/links.json
+  Access-Control-Allow-Origin: *
+
+/agent-mcp.json
+  Access-Control-Allow-Origin: *
+
+/.well-known/*
+  Access-Control-Allow-Origin: *
+
+/runtime/*
+  Access-Control-Allow-Origin: *
+
+/site-actions.js
+  Access-Control-Allow-Origin: *
+
+/drift-rules.js
+  Access-Control-Allow-Origin: *
+
+/security.js
+  Access-Control-Allow-Origin: *
+
+/bridge/*
+  Access-Control-Allow-Origin: *

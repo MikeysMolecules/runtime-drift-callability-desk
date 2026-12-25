@@ -1,0 +1,29 @@
+{
+  "name": "cognizant-runtime-drift-desk",
+  "version": "1.0.0",
+  "description": "Open Agentic Web runtime drift and partner callability desk plus reusable zero-dependency comparison rules.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "oaw-drift-check": "./bin/oaw-drift-check.mjs"
+  },
+  "exports": {
+    ".": "./src/driftRules.js",
+    "./security": "./src/security.js",
+    "./live-fetch": "./src/liveFetch.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "serve": "node scripts/serve.mjs"
+  },
+  "keywords": [
+    "open-agentic-web",
+    "neuro-san",
+    "agent-manifest",
+    "runtime-drift",
+    "callability"
+  ]
+}

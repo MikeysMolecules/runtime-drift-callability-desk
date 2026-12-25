@@ -1,0 +1,6 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "manifest": "/agent-manifest.json",
+  "network": "/runtime_drift_desk.network.json",
+  "available": false
+}

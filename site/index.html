@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Runtime Drift and Callability Desk</title>
+    <meta name="description" content="Check whether any published Open Agentic Web site has an outdated browser runtime or a network that partner websites cannot call.">
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <div class="brand-row">
+          <img src="./favicon.svg" alt="Runtime Drift and Callability Desk mark" width="36" height="36" class="brand-mark">
+          <div>
+            <p class="eyebrow">Open Agentic Web Diagnostic Desk</p>
+            <h1>Runtime Drift and Callability Desk</h1>
+          </div>
+        </div>
+        <p class="purpose-hook">
+          Paste any published agentic website address to check if its browser runtime is outdated or if partner websites will fail when they try to call it.
+        </p>
+      </div>
+    </header>
+
+    <main class="container main-grid">
+      <section class="panel inspector-panel" aria-labelledby="inspector-heading">
+        <div class="panel-header">
+          <h2 id="inspector-heading">Inspect a Site or Snapshot</h2>
+          <div class="mode-tabs" role="tablist" aria-label="Inspection mode">
+            <button type="button" class="tab-btn active" id="tab-url" role="tab" aria-selected="true">Live Site Address</button>
+            <button type="button" class="tab-btn" id="tab-json" role="tab" aria-selected="false">Paste JSON Snapshot</button>
+          </div>
+        </div>
+
+        <form id="url-form" class="input-block">
+          <label for="site-url-input" class="field-label">Public website address (https://)</label>
+          <div class="url-row">
+            <input
+              id="site-url-input"
+              name="siteUrl"
+              type="url"
+              inputmode="url"
+              placeholder="https://example.pages.dev/"
+              autocomplete="off"
+              spellcheck="false"
+            >
+            <button type="submit" class="btn btn-primary" id="run-url-btn">Check Site</button>
+          </div>
+          <p class="field-hint">
+            Reads public manifest, network, runtime, and bridge headers directly from your browser. If a target site blocks cross-origin reads, switch to Paste JSON Snapshot or run the command-line tool.
+          </p>
+        </form>
+
+        <form id="json-form" class="input-block hidden">
+          <label for="snapshot-json-input" class="field-label">Snapshot JSON (manifest, network, optional runtimeFiles and headersByFile)</label>
+          <textarea
+            id="snapshot-json-input"
+            rows="7"
+            spellcheck="false"
+            placeholder='{"siteUrl":"https://example.pages.dev/","manifest":{...},"network":{...}}'
+          ></textarea>
+          <div class="action-row">
+            <button type="submit" class="btn btn-primary" id="run-json-btn">Audit Snapshot</button>
+            <button type="button" class="btn btn-secondary" id="load-sample-json-btn">Load Sample JSON</button>
+          </div>
+        </form>
+
+        <div class="preset-bar" aria-label="Reference audit presets">
+          <span class="preset-label">Built-in presets:</span>
+          <button type="button" class="chip-btn active" data-preset="stale_runtime_245">Stale Runtime (#245)</button>
+          <button type="button" class="chip-btn" data-preset="stage1_mismatch_253">Stage 1 Pass / Runtime Refusal (#253)</button>
+          <button type="button" class="chip-btn" data-preset="healthy_modern">Healthy Modern Site</button>
+        </div>
+
+        <p id="status-banner" class="status-banner" role="status" aria-live="polite">
+          Showing built-in preset: Stale Runtime (#245).
+        </p>
+      </section>
+
+      <section id="result-card" class="panel result-card" aria-labelledby="result-card-title">
+        <div class="result-card-top">
+          <div>
+            <p class="card-kicker">Audit Receipt</p>
+            <h2 id="result-card-title" class="card-target">https://example-stale-partner.pages.dev/</h2>
+          </div>
+          <div class="card-actions">
+            <button type="button" class="btn btn-outline btn-sm" id="copy-image-btn">Copy Image</button>
+            <button type="button" class="btn btn-outline btn-sm" id="copy-link-btn">Copy Link</button>
+          </div>
+        </div>
+
+        <div class="score-strip">
+          <div class="verdict-pill verdict-blocked" id="verdict-badge">BLOCKED</div>
+          <div class="metric-box">
+            <span class="metric-label">Score</span>
+            <strong class="metric-value" id="metric-score">40 / 100</strong>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Runtime (#245)</span>
+            <strong class="metric-value" id="metric-runtime">Stale (pre-892bcb8)</strong>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Runtime Load (#253)</span>
+            <strong class="metric-value" id="metric-loadable">Loadable</strong>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Toolbox Actions</span>
+            <strong class="metric-value" id="metric-toolbox">2 actions</strong>
+          </div>
+        </div>
+
+        <div class="issues-section">
+          <h3 class="sub-heading">Findings and Concrete Fixes</h3>
+          <ul id="issues-list" class="issues-list"></ul>
+        </div>
+
+        <div class="card-footer">
+          <span class="permalink-label">Permalink:</span>
+          <a id="permalink-anchor" class="permalink-url" href="?preset=stale_runtime_245">?preset=stale_runtime_245</a>
+          <span id="copy-feedback" class="copy-feedback" role="status" aria-live="polite"></span>
+        </div>
+      </section>
+
+      <section class="panel assistant-panel" aria-labelledby="assistant-heading">
+        <div class="panel-header">
+          <div>
+            <h2 id="assistant-heading">Agentic Assistant on This Page</h2>
+            <p id="assistant-status" class="assistant-status">Loading browser runtime...</p>
+          </div>
+          <span class="badge-soft">Conforming Browser Runtime</span>
+        </div>
+        <div id="agent-app" class="agent-mount"></div>
+      </section>
+
+      <section class="panel rules-panel" aria-labelledby="rules-heading">
+        <h2 id="rules-heading">Reusable Community Rules and Command-Line Tool</h2>
+        <p class="rules-intro">
+          The exact comparison rules powering this desk ship as a zero-dependency JavaScript module and command-line checker under the MIT license.
+        </p>
+        <div class="rules-grid">
+          <div class="rule-card">
+            <h3>Runtime Drift (#245)</h3>
+            <p>Detects browser runtimes missing commit 892bcb8 toolbox scoping (namesWebsiteToolbox, siteActionName, websiteToolRefusal) that crash with Duplicate website tool when calling rebuilt partners.</p>
+          </div>
+          <div class="rule-card">
+            <h3>Callability Mismatch (#253)</h3>
+            <p>Mirrors the reference runtime validator to catch bare site action references that pass static file checks yet fail validateNetwork() when a partner loads the network.</p>
+          </div>
+          <div class="rule-card">
+            <h3>Cross-Origin Readiness</h3>
+            <p>Checks duplicate agent names (#391), manifest front-agent alignment, public Access-Control-Allow-Origin headers, and action bridge framing rules.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span>Runtime Drift and Callability Desk · MIT License · Read-only static diagnostic tool</span>
+        <span>Publishes agent-manifest.json, runtime_drift_desk.network.json, runtime/, and bridge/</span>
+      </div>
+    </footer>
+
+    <script type="module" src="./app.js"></script>
+    <script type="module" src="./site.js"></script>
+  </body>
+</html>
