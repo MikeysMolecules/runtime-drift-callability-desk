@@ -66,12 +66,80 @@ function isWebsiteToolboxSpec(spec) {
   return spec.toolbox.startsWith("website_");
 }
 
+function stripJsCommentsLinear(source) {
+  if (typeof source !== "string" || source.length === 0) return "";
+  let out = "";
+  let i = 0;
+  const len = source.length;
+  let quote = "";
+  while (i < len) {
+    const ch = source[i];
+    const next = i + 1 < len ? source[i + 1] : "";
+    if (quote) {
+      out += ch;
+      if (ch === "\\" && i + 1 < len) {
+        out += next;
+        i += 2;
+        continue;
+      }
+      if (ch === quote) quote = "";
+      i += 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      quote = ch;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      i += 2;
+      while (i < len && source[i] !== "\n") i += 1;
+      out += " ";
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      i += 2;
+      while (i + 1 < len && !(source[i] === "*" && source[i + 1] === "/")) i += 1;
+      i = i + 1 < len ? i + 2 : len;
+      out += " ";
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
+function isIdentCharCode(code) {
+  return (
+    (code >= 48 && code <= 57) ||
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    code === 95 ||
+    code === 36
+  );
+}
+
+function hasIdentifierToken(text, token) {
+  let idx = text.indexOf(token);
+  while (idx !== -1) {
+    const beforeOk = idx === 0 || !isIdentCharCode(text.charCodeAt(idx - 1));
+    const afterIdx = idx + token.length;
+    const afterOk = afterIdx >= text.length || !isIdentCharCode(text.charCodeAt(afterIdx));
+    if (beforeOk && afterOk) return true;
+    idx = text.indexOf(token, idx + 1);
+  }
+  return false;
+}
+
 function countMarkerHits(text, markers) {
   if (typeof text !== "string" || text.length === 0) return { found: [], missing: [...markers] };
+  const stripped = stripJsCommentsLinear(text);
   const found = [];
   const missing = [];
   for (const marker of markers) {
-    if (text.includes(marker)) found.push(marker);
+    if (hasIdentifierToken(stripped, marker)) found.push(marker);
     else missing.push(marker);
   }
   return { found, missing };
@@ -106,7 +174,7 @@ export function analyzeRuntimeDrift(runtimeFiles = {}) {
 
   const toolboxMarkers = ["namesWebsiteToolbox", "siteActionName", "websiteToolRefusal"];
   const toolboxCheck = countMarkerHits(runnerText, toolboxMarkers);
-  const hasDuplicateGuard = runnerText.includes("Duplicate website tool");
+  const hasDuplicateGuard = stripJsCommentsLinear(runnerText).includes("Duplicate website tool");
   const commit892bcb8Present = toolboxCheck.missing.length === 0;
 
   if (!commit892bcb8Present) {
@@ -345,12 +413,26 @@ export function validateNetworkCallability(rawNetwork, options = {}) {
     if (!agent || typeof agent !== "object" || !Array.isArray(agent.tools)) continue;
     const owner = typeof agent.name === "string" ? agent.name : "<unnamed>";
     for (const ref of agent.tools) {
+      if (typeof ref !== "string") {
+        issues.push({
+          id: "NETWORK_INVALID_TOOL_REF",
+          issueRef: "#253",
+          severity: "high",
+          title: "Agent '" + owner + "' contains a non-string tool reference",
+          detail:
+            "agent.tools contains a non-string entry (" +
+            (ref === null ? "null" : typeof ref) +
+            "). The reference runtime throws when inspecting non-string tool references.",
+          fix: "Replace non-string entries in agent.tools with valid string agent/tool names or https:// URLs."
+        });
+        continue;
+      }
       const kind = classifyToolRef(config, ref);
       if (kind === "remote") {
         externalPartnerCount += 1;
       } else if (kind === "missing" && !linkSlots.has(ref)) {
         missingRefs.push({ owner, ref: String(ref) });
-        if (typeof ref === "string" && (ref.startsWith("website_") || !ref.includes("/"))) {
+        if (ref.startsWith("website_") || !ref.includes("/")) {
           bareSiteActionRefs.push({ owner, ref });
         }
       }
@@ -415,7 +497,8 @@ export function validateNetworkCallability(rawNetwork, options = {}) {
       i.id === "NETWORK_EMPTY_TOOLS" ||
       i.id === "AGENT_MISSING_NAME" ||
       i.id === "NO_FRONT_MAN" ||
-      i.id === "RUNTIME_REFUSES_MISSING_TOOL"
+      i.id === "RUNTIME_REFUSES_MISSING_TOOL" ||
+      i.id === "NETWORK_INVALID_TOOL_REF"
   );
 
   return {
@@ -457,8 +540,24 @@ export function analyzeManifestAndCors(rawManifest, headersByFile = {}) {
     });
   }
 
-  const firstNet = networks[0] && typeof networks[0] === "object" ? networks[0] : null;
+  const isPlainObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  const firstNet = networks.length > 0 && isPlainObj(networks[0]) ? networks[0] : null;
   const networkPath = firstNet && typeof firstNet.hocon === "string" ? firstNet.hocon : null;
+
+  for (let i = 0; i < networks.length; i += 1) {
+    if (!isPlainObj(networks[i])) {
+      issues.push({
+        id: "MANIFEST_NETWORK_ENTRY_INVALID",
+        issueRef: "Stage 1",
+        severity: "high",
+        title: "agent-manifest.json networks[" + i + "] is not a valid object",
+        detail:
+          "Every entry in manifest.networks[] must be an object containing name, front_man, and hocon.",
+        fix: "Replace networks[" + i + "] with a valid network descriptor object."
+      });
+    }
+  }
+
   if (firstNet) {
     for (const field of ["name", "front_man", "hocon"]) {
       if (typeof firstNet[field] !== "string" || firstNet[field].trim().length === 0) {
@@ -474,10 +573,29 @@ export function analyzeManifestAndCors(rawManifest, headersByFile = {}) {
     }
   }
 
+  const validHeadersMap = isPlainObj(headersByFile);
+  let corsUncheckedEmitted = false;
+
   const checkCorsHeader = (fileKey, label) => {
-    const hdrs = headersByFile && headersByFile[fileKey];
-    if (!hdrs || typeof hdrs !== "object") return;
-    const acao = hdrs["access-control-allow-origin"] || hdrs["Access-Control-Allow-Origin"] || "";
+    const hdrs = validHeadersMap ? headersByFile[fileKey] : null;
+    if (!isPlainObj(hdrs)) {
+      if (!corsUncheckedEmitted) {
+        corsUncheckedEmitted = true;
+        issues.push({
+          id: "CORS_NOT_CHECKED",
+          issueRef: "Stage 1",
+          severity: "warn",
+          title: "Cross-origin response headers were not supplied for " + label,
+          detail:
+            "headersByFile is missing or malformed for " +
+            label +
+            ", so Access-Control-Allow-Origin: * could not be verified.",
+          fix: "Run the live URL check or include headersByFile in the snapshot to verify CORS."
+        });
+      }
+      return;
+    }
+    const acao = String(hdrs["access-control-allow-origin"] || hdrs["Access-Control-Allow-Origin"] || "");
     if (acao.trim() !== "*") {
       issues.push({
         id: "MISSING_CORS_" + fileKey.replace(/[^a-zA-Z0-9]/g, "_").toUpperCase(),
@@ -498,8 +616,18 @@ export function analyzeManifestAndCors(rawManifest, headersByFile = {}) {
   checkCorsHeader("agent-manifest.json", "agent-manifest.json");
   checkCorsHeader("network", "Published network JSON");
 
-  const bridgeHdrs = headersByFile && headersByFile["bridge/action-bridge.html"];
-  if (bridgeHdrs && typeof bridgeHdrs === "object") {
+  const bridgeHdrs = validHeadersMap ? headersByFile["bridge/action-bridge.html"] : null;
+  if (!isPlainObj(bridgeHdrs)) {
+    issues.push({
+      id: "BRIDGE_FRAMING_NOT_CHECKED",
+      issueRef: "Stage 1",
+      severity: "warn",
+      title: "Action bridge framing headers were not supplied",
+      detail:
+        "headersByFile['bridge/action-bridge.html'] is missing or malformed, so frameability of bridge/action-bridge.html was not verified.",
+      fix: "Fetch bridge/action-bridge.html or include its response headers in headersByFile."
+    });
+  } else {
     const xfo = String(bridgeHdrs["x-frame-options"] || bridgeHdrs["X-Frame-Options"] || "").trim();
     const csp = String(bridgeHdrs["content-security-policy"] || bridgeHdrs["Content-Security-Policy"] || "").toLowerCase();
     const blocksFrame =
@@ -515,6 +643,16 @@ export function analyzeManifestAndCors(rawManifest, headersByFile = {}) {
         detail:
           "Partner sites load bridge/action-bridge.html in a hidden frame to run read-only site actions.",
         fix: "Remove X-Frame-Options and restrictive frame-ancestors on /bridge/* paths."
+      });
+    } else if (bridgeHdrs._framingHeadersHidden === true) {
+      issues.push({
+        id: "BRIDGE_FRAMING_UNKNOWN",
+        issueRef: "Stage 1",
+        severity: "warn",
+        title: "Action bridge framing headers are unknown (hidden by browser CORS)",
+        detail:
+          "Browsers do not expose X-Frame-Options or Content-Security-Policy to cross-origin JavaScript unless listed in Access-Control-Expose-Headers, so bridge frameability could not be confirmed from the browser.",
+        fix: "Run the Node CLI (oaw-drift-check <url>) to inspect raw X-Frame-Options and CSP framing headers."
       });
     }
   }

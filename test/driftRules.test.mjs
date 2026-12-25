@@ -16,7 +16,7 @@ const ROOT = path.resolve(__dirname, "..");
 
 const MODERN_RUNTIME = {
   "runner.js":
-    "function namesWebsiteToolbox() {} function siteActionName() {} function websiteToolRefusal() {} // Duplicate website tool",
+    "function namesWebsiteToolbox() {} function siteActionName() {} function websiteToolRefusal() { return 'Duplicate website tool'; }",
   "engine.js": 'const allowed = ["allow", "always", "decline"];',
   "ui.js": 'const euPrefix = "otk_v1_eu_";'
 };

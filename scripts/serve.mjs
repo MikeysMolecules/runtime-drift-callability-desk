@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Local static server for site/ applying Cloudflare Pages _headers rules.
+// Local static server for site/ applying Cloudflare Pages _headers rules with symlink containment.
 
 import http from "node:http";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -23,13 +23,18 @@ const MIME = {
   ".md": "text/markdown; charset=utf-8"
 };
 
+const BASE_CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https:; worker-src 'self'; frame-src 'self' https:; object-src 'none'; base-uri 'self'";
+
 function headersForPath(urlPath) {
+  const isBridge = urlPath.startsWith("/bridge/");
   const base = {
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
-    "Permissions-Policy": "camera=(), microphone=(), geolocation=()"
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Content-Security-Policy": isBridge ? BASE_CSP : BASE_CSP + "; frame-ancestors 'none'"
   };
-  const isBridge = urlPath.startsWith("/bridge/");
   const isPublicAgentAsset =
     urlPath === "/agent-manifest.json" ||
     urlPath === "/links.json" ||
@@ -46,15 +51,22 @@ function headersForPath(urlPath) {
     base["Access-Control-Allow-Origin"] = "*";
   }
   if (!isBridge) {
-    base["X-Frame-Options"] = "SAMEORIGIN";
+    base["X-Frame-Options"] = "DENY";
   }
   return base;
 }
+
+const realSiteDirPromise = realpath(SITE_DIR);
 
 const server = http.createServer(async (req, res) => {
   try {
     const reqUrl = new URL(req.url || "/", `http://${HOST}:${PORT}`);
     let pathname = decodeURIComponent(reqUrl.pathname);
+    if (pathname === "/_headers") {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Not Found");
+      return;
+    }
     if (pathname.endsWith("/")) pathname += "index.html";
     const resolved = path.resolve(SITE_DIR, "." + pathname);
     if (!resolved.startsWith(SITE_DIR + path.sep) && resolved !== SITE_DIR) {
@@ -62,18 +74,33 @@ const server = http.createServer(async (req, res) => {
       res.end("Forbidden");
       return;
     }
-    const info = await stat(resolved);
+    // Resolve symlinks to prevent escaping site/ (RDD-11)
+    const realSiteDir = await realSiteDirPromise;
+    let realTarget;
+    try {
+      realTarget = await realpath(resolved);
+    } catch {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Not Found");
+      return;
+    }
+    if (!realTarget.startsWith(realSiteDir + path.sep) && realTarget !== realSiteDir) {
+      res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Forbidden");
+      return;
+    }
+    const info = await stat(realTarget);
     if (!info.isFile()) {
       res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
       res.end("Not Found");
       return;
     }
-    const ext = path.extname(resolved).toLowerCase();
+    const ext = path.extname(realTarget).toLowerCase();
     const hdrs = {
       "Content-Type": MIME[ext] || "application/octet-stream",
       ...headersForPath(pathname)
     };
-    const body = await readFile(resolved);
+    const body = await readFile(realTarget);
     res.writeHead(200, hdrs);
     res.end(body);
   } catch {

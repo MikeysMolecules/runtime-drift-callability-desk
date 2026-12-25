@@ -83,7 +83,7 @@ const PRESETS = {
         ]
       },
       runtimeFiles: {
-        "runner.js": "function namesWebsiteToolbox() {} function siteActionName() {} function websiteToolRefusal() {} // Duplicate website tool",
+        "runner.js": "function namesWebsiteToolbox() {} function siteActionName() {} function websiteToolRefusal() { return 'Duplicate website tool'; }",
         "engine.js": 'const ok = ["allow", "always", "decline"];',
         "ui.js": 'const eu = "otk_v1_eu_";'
       },
@@ -126,7 +126,7 @@ const PRESETS = {
         ]
       },
       runtimeFiles: {
-        "runner.js": "function namesWebsiteToolbox() {} function siteActionName() {} function websiteToolRefusal() {} // Duplicate website tool",
+        "runner.js": "function namesWebsiteToolbox() {} function siteActionName() {} function websiteToolRefusal() { return 'Duplicate website tool'; }",
         "engine.js": 'const ok = ["allow", "always", "decline"];',
         "ui.js": 'const eu = "otk_v1_eu_";'
       },
@@ -184,6 +184,13 @@ async function fetchBoundedBrowser(url) {
     const acao = res.headers.get("access-control-allow-origin");
     if (acao !== null) headers["access-control-allow-origin"] = acao;
     else headers["access-control-allow-origin"] = "*";
+    const xfo = res.headers.get("x-frame-options");
+    if (xfo !== null) headers["x-frame-options"] = xfo;
+    const csp = res.headers.get("content-security-policy");
+    if (csp !== null) headers["content-security-policy"] = csp;
+    if (xfo === null && csp === null) {
+      headers._framingHeadersHidden = true;
+    }
     if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) {
       return { ok: false, verdict: "INCONCLUSIVE", status: res.status, headers, text: null, error: "Redirect blocked by SSRF guard" };
     }
@@ -300,6 +307,9 @@ export class DeskApp {
   }
 
   static loadPreset(presetId) {
+    if (typeof presetId !== "string" || !Object.hasOwn(PRESETS, presetId)) {
+      return { ok: false, reason: "Unknown preset id." };
+    }
     const preset = PRESETS[presetId];
     if (!preset) {
       return { ok: false, reason: "Unknown preset id." };
@@ -371,14 +381,18 @@ export class DeskApp {
     }
 
     const runtimeFiles = {};
-    const [runnerResp, engineResp, uiResp] = await Promise.all([
+    const [runnerResp, engineResp, uiResp, bridgeResp] = await Promise.all([
       fetchBoundedBrowser(new URL("runtime/runner.js", baseUrl).href),
       fetchBoundedBrowser(new URL("runtime/engine.js", baseUrl).href),
-      fetchBoundedBrowser(new URL("runtime/ui.js", baseUrl).href)
+      fetchBoundedBrowser(new URL("runtime/ui.js", baseUrl).href),
+      fetchBoundedBrowser(new URL("bridge/action-bridge.html", baseUrl).href)
     ]);
     if (runnerResp.ok && runnerResp.text) runtimeFiles["runner.js"] = runnerResp.text;
     if (engineResp.ok && engineResp.text) runtimeFiles["engine.js"] = engineResp.text;
     if (uiResp.ok && uiResp.text) runtimeFiles["ui.js"] = uiResp.text;
+    if (bridgeResp.status > 0) {
+      headersByFile["bridge/action-bridge.html"] = bridgeResp.headers;
+    }
 
     const report = auditSiteSnapshot({
       siteUrl: baseUrl,
@@ -573,7 +587,7 @@ export class DeskApp {
     const params = new URLSearchParams(window.location.search);
     const presetParam = params.get("preset");
     const siteParam = params.get("site");
-    if (presetParam && PRESETS[presetParam]) {
+    if (presetParam && Object.hasOwn(PRESETS, presetParam)) {
       DeskApp.loadPreset(presetParam);
     } else if (siteParam) {
       if (urlInput) urlInput.value = siteParam;

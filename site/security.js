@@ -124,11 +124,26 @@ function isBlockedIpv6(hostname) {
   if (!bare.includes(":")) return false;
   if (bare === "::" || bare === "::1") return true;
   if (bare.startsWith("fe80:") || bare.startsWith("fc") || bare.startsWith("fd")) return true;
+  // NAT64 well-known (64:ff9b::/96) and local-use (64:ff9b:1::/48) prefixes (RDD-01)
+  if (bare.startsWith("64:ff9b:")) return true;
+  // IPv4-mapped (::ffff:...)
   if (bare.startsWith("::ffff:")) {
     const mapped = bare.slice(7);
     const octets = parseIpv4(mapped);
     if (octets) return isBlockedIpv4(octets);
     return true;
+  }
+  // Deprecated IPv4-compatible IPv6 (::x.x.x.x or normalized ::xxxx:xxxx like ::7f00:1) (RDD-01)
+  if (bare.startsWith("::")) {
+    const tail = bare.slice(2);
+    if (tail.length > 0 && !tail.includes("::")) {
+      const octets = parseIpv4(tail);
+      if (octets) return true;
+      const groups = tail.split(":");
+      if (groups.length <= 2 && groups.every((g) => g.length >= 1 && g.length <= 4 && /^[0-9a-f]+$/.test(g))) {
+        return true;
+      }
+    }
   }
   return false;
 }
@@ -152,11 +167,12 @@ export function validatePublicHttpsUrl(rawUrl, options = {}) {
     throw new Error("URL credentials are not allowed");
   }
   const host = parsed.hostname.toLowerCase();
+  const bareHost = host.replace(/\.+$/, "");
   const isLocalHost =
-    host === "localhost" ||
-    host === "127.0.0.1" ||
-    host === "[::1]" ||
-    host === "::1";
+    bareHost === "localhost" ||
+    bareHost === "127.0.0.1" ||
+    bareHost === "[::1]" ||
+    bareHost === "::1";
 
   if (parsed.protocol !== "https:") {
     if (!(allowLocalhost && parsed.protocol === "http:" && isLocalHost)) {
@@ -164,21 +180,23 @@ export function validatePublicHttpsUrl(rawUrl, options = {}) {
     }
   }
 
-  if (!allowLocalhost) {
+  // Scope allowLocalhost strictly to loopback hosts (RDD-06)
+  const allowLoopbackOverride = allowLocalhost && isLocalHost;
+  if (!allowLoopbackOverride) {
     if (parsed.port !== "" && parsed.port !== "443") {
       throw new Error("Only default HTTPS port 443 is allowed");
     }
-    if (isLocalHost || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) {
+    if (isLocalHost || bareHost.endsWith(".localhost") || bareHost.endsWith(".local") || bareHost.endsWith(".internal")) {
       throw new Error("Private or local network hosts are blocked");
     }
-    if (host === "metadata.google.internal" || host === "metadata") {
+    if (bareHost === "metadata.google.internal" || bareHost === "metadata") {
       throw new Error("Metadata hosts are blocked");
     }
-    const ipv4 = parseIpv4(host);
+    const ipv4 = parseIpv4(bareHost);
     if (ipv4 && isBlockedIpv4(ipv4)) {
       throw new Error("Private, loopback, or metadata IP addresses are blocked");
     }
-    if (isBlockedIpv6(host)) {
+    if (isBlockedIpv6(bareHost)) {
       throw new Error("Private or loopback IPv6 addresses are blocked");
     }
   }
