@@ -24,7 +24,7 @@ const MIME = {
 };
 
 const BASE_CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https:; worker-src 'self'; frame-src 'self' https:; object-src 'none'; base-uri 'self'";
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https:; worker-src 'self'; frame-src 'self' https:; object-src 'none'; base-uri 'self'";
 
 function headersForPath(urlPath) {
   const isBridge = urlPath.startsWith("/bridge/");
