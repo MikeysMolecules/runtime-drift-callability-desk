@@ -108,7 +108,7 @@ test("self-audit of our own site/ bundle passes as CALLABLE with modern runtime"
   ]);
 
   const report = auditSiteSnapshot({
-    siteUrl: "https://runtime-drift-desk.pages.dev/",
+    siteUrl: "https://runtime-drift.intergalacticunlimited.com/",
     manifest: safeJsonParse(manifestRaw),
     network: safeJsonParse(netRaw),
     runtimeFiles: { "runner.js": runnerRaw, "engine.js": engineRaw, "ui.js": uiRaw },

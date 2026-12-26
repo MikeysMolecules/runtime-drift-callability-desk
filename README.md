@@ -1,6 +1,6 @@
 # Runtime Drift and Callability Desk
 
-Live site: https://runtime-drift-desk.pages.dev/
+Live site: https://runtime-drift.intergalacticunlimited.com/
 
 Published Open Agentic Web sites frequently break when partner websites try to call them because outdated browser runtimes crash with `Duplicate website tool` (#245) or static checks pass networks that the reference browser runtime refuses to load (#253). A site owner or their AI coding bot can paste any public site address into this static web desk—or run the zero-dependency `oaw-drift-check` command-line tool—to pinpoint stale runtimes, unresolved tool references, duplicate agent names (#391), and missing cross-origin headers before shipping.
 

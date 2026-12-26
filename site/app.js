@@ -97,7 +97,7 @@ const PRESETS = {
   healthy_modern: {
     label: "Healthy Modern Site",
     snapshot: {
-      siteUrl: "https://runtime-drift-desk.pages.dev/",
+      siteUrl: "https://runtime-drift.intergalacticunlimited.com/",
       manifest: {
         brand: "Runtime Drift and Callability Desk",
         networks: [
