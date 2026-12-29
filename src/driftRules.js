@@ -513,7 +513,7 @@ export function validateNetworkCallability(rawNetwork, options = {}) {
   };
 }
 
-export function analyzeManifestAndCors(rawManifest, headersByFile = {}) {
+export function analyzeManifestAndCors(rawManifest, headersByFile = {}, browserCheck = false) {
   const issues = [];
   if (!rawManifest || typeof rawManifest !== "object" || Array.isArray(rawManifest)) {
     issues.push({
@@ -617,7 +617,17 @@ export function analyzeManifestAndCors(rawManifest, headersByFile = {}) {
   checkCorsHeader("network", "Published network JSON");
 
   const bridgeHdrs = validHeadersMap ? headersByFile["bridge/action-bridge.html"] : null;
-  if (!isPlainObj(bridgeHdrs)) {
+  if (!isPlainObj(bridgeHdrs) && browserCheck) {
+    issues.push({
+      id: "BRIDGE_FRAMING_NOT_CHECKED",
+      issueRef: "Stage 1",
+      severity: "info",
+      title: "Action bridge framing headers: not checkable from the browser (run the CLI)",
+      detail:
+        "The browser could not read the response headers of bridge/action-bridge.html (for example, the .html address redirects and a browser fetch with redirect protection cannot follow it), so bridge frameability was not verified. This is not counted as a risk or a pass.",
+      fix: "Run the Node CLI (oaw-drift-check <url>) to inspect raw X-Frame-Options and CSP framing headers."
+    });
+  } else if (!isPlainObj(bridgeHdrs)) {
     issues.push({
       id: "BRIDGE_FRAMING_NOT_CHECKED",
       issueRef: "Stage 1",
@@ -644,6 +654,16 @@ export function analyzeManifestAndCors(rawManifest, headersByFile = {}) {
           "Partner sites load bridge/action-bridge.html in a hidden frame to run read-only site actions.",
         fix: "Remove X-Frame-Options and restrictive frame-ancestors on /bridge/* paths."
       });
+    } else if (bridgeHdrs._framingHeadersHidden === true && browserCheck) {
+      issues.push({
+        id: "BRIDGE_FRAMING_UNKNOWN",
+        issueRef: "Stage 1",
+        severity: "info",
+        title: "Action bridge framing headers: not checkable from the browser (run the CLI)",
+        detail:
+          "Browsers do not expose X-Frame-Options or Content-Security-Policy to cross-origin JavaScript unless listed in Access-Control-Expose-Headers, so bridge frameability could not be confirmed from the browser. This is not counted as a risk or a pass.",
+        fix: "Run the Node CLI (oaw-drift-check <url>) to inspect raw X-Frame-Options and CSP framing headers."
+      });
     } else if (bridgeHdrs._framingHeadersHidden === true) {
       issues.push({
         id: "BRIDGE_FRAMING_UNKNOWN",
@@ -664,10 +684,13 @@ export function analyzeManifestAndCors(rawManifest, headersByFile = {}) {
   };
 }
 
-export function auditSiteSnapshot(snapshot) {
+export function auditSiteSnapshot(snapshot, options = {}) {
+  // Browser live checks pass { browserCheck: true }: header checks the browser cannot see
+  // are reported as not checkable and count as neither risk nor pass. Default behavior is unchanged.
+  const browserCheck = Boolean(options && typeof options === "object" && options.browserCheck === true);
   const safeSnap = snapshot && typeof snapshot === "object" ? snapshot : {};
   const siteUrl = typeof safeSnap.siteUrl === "string" ? safeSnap.siteUrl : "pasted-snapshot";
-  const manifestRes = analyzeManifestAndCors(safeSnap.manifest, safeSnap.headersByFile || {});
+  const manifestRes = analyzeManifestAndCors(safeSnap.manifest, safeSnap.headersByFile || {}, browserCheck);
   const runtimeRes = analyzeRuntimeDrift(safeSnap.runtimeFiles || {});
   const networkRes = validateNetworkCallability(safeSnap.network, {
     manifest: safeSnap.manifest,
@@ -719,11 +742,22 @@ export function auditSiteSnapshot(snapshot) {
   if (hasBlocker) verdict = "BLOCKED";
   else if (hasRisk) verdict = "DRIFT_RISK";
 
+  // Browser mode only: if bridge framing could not be checked from the browser and nothing else
+  // failed, the result is not a pass. A hidden blocking header cannot be ruled out, so report
+  // INCONCLUSIVE instead of CALLABLE. Default mode (CLI, pasted snapshots, presets) is unchanged.
+  const framingUncheckedInBrowser =
+    browserCheck &&
+    issues.some((i) => i.id === "BRIDGE_FRAMING_UNKNOWN" || i.id === "BRIDGE_FRAMING_NOT_CHECKED");
+  if (verdict === "CALLABLE" && framingUncheckedInBrowser) {
+    verdict = "INCONCLUSIVE";
+  }
+
   return {
     rulesVersion: RULES_VERSION,
     siteUrl,
     verdict,
     score,
+    scoreInconclusive: verdict === "INCONCLUSIVE",
     runtimeStatus: runtimeRes.status,
     commit892bcb8Present: runtimeRes.commit892bcb8Present,
     loadableByReferenceRuntime: networkRes.loadableByReferenceRuntime,

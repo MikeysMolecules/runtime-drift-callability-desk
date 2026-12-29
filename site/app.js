@@ -170,6 +170,16 @@ function wrapCanvasText(ctx, text, maxWidth) {
   return lines;
 }
 
+// Decide whether bridge framing headers may be hidden from browser JavaScript.
+// Cross-origin ("cors") responses expose only CORS-safelisted headers unless the server lists
+// others in Access-Control-Expose-Headers, so each framing header is unknown on its own.
+// Same-origin ("basic") responses expose every header, so a missing header really is absent.
+export function framingHeadersHiddenForBrowser(responseType, xfo, csp) {
+  if (responseType === "cors") return xfo === null || csp === null;
+  if (responseType === "basic") return false;
+  return xfo === null && csp === null;
+}
+
 async function fetchBoundedBrowser(url) {
   const valid = validatePublicHttpsUrl(url);
   const parsed = new URL(valid);
@@ -188,7 +198,11 @@ async function fetchBoundedBrowser(url) {
     if (xfo !== null) headers["x-frame-options"] = xfo;
     const csp = res.headers.get("content-security-policy");
     if (csp !== null) headers["content-security-policy"] = csp;
-    if (xfo === null && csp === null) {
+    // Cross-origin responses only expose CORS-safelisted headers unless listed in
+    // Access-Control-Expose-Headers, so a missing X-Frame-Options or CSP there may be hidden.
+    // Treat each framing header as unknown on its own. Same-origin ("basic") responses expose
+    // every header, so a missing header there really is absent.
+    if (framingHeadersHiddenForBrowser(res.type, xfo, csp)) {
       headers._framingHeadersHidden = true;
     }
     if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) {
@@ -250,9 +264,13 @@ export class DeskApp {
           ? "verdict-callable"
           : report.verdict === "DRIFT_RISK"
             ? "verdict-drift"
-            : "verdict-blocked");
+            : report.verdict === "INCONCLUSIVE"
+              ? "verdict-inconclusive"
+              : "verdict-blocked");
     }
-    if (scoreEl) scoreEl.textContent = report.score + " / 100";
+    if (scoreEl) {
+      scoreEl.textContent = report.verdict === "INCONCLUSIVE" ? "Inconclusive" : report.score + " / 100";
+    }
     if (runtimeEl) runtimeEl.textContent = runtimeLabel(report.runtimeStatus);
     if (loadableEl) loadableEl.textContent = report.loadableByReferenceRuntime ? "Loadable" : "Refused";
     if (toolboxEl) {
@@ -400,12 +418,14 @@ export class DeskApp {
       network,
       runtimeFiles,
       headersByFile
-    });
+    }, { browserCheck: true });
 
     DeskApp.currentPreset = null;
     document.querySelectorAll(".chip-btn").forEach((btn) => btn.classList.remove("active"));
     const note = manifestResp.ok
-      ? "Completed live browser audit for " + baseUrl
+      ? (report.verdict === "INCONCLUSIVE"
+          ? "Completed live browser audit for " + baseUrl + ". Inconclusive from the browser: run the CLI to check framing headers."
+          : "Completed live browser audit for " + baseUrl)
       : "Could not fetch agent-manifest.json from browser (" +
         (manifestResp.error || "HTTP " + manifestResp.status) +
         "). Try Paste JSON Snapshot or the command-line tool if the site blocks cross-origin reads.";
@@ -440,18 +460,18 @@ export class DeskApp {
     ctx.fillText(String(report.siteUrl || "").slice(0, 68), 28, 60);
 
     const badgeColor =
-      report.verdict === "CALLABLE" ? "#14532d" : report.verdict === "DRIFT_RISK" ? "#78350f" : "#991b1b";
+      report.verdict === "CALLABLE" ? "#14532d" : report.verdict === "DRIFT_RISK" ? "#78350f" : report.verdict === "INCONCLUSIVE" ? "#334155" : "#991b1b";
     const badgeBg =
-      report.verdict === "CALLABLE" ? "#e7f6ec" : report.verdict === "DRIFT_RISK" ? "#fef3c7" : "#fee2e2";
+      report.verdict === "CALLABLE" ? "#e7f6ec" : report.verdict === "DRIFT_RISK" ? "#fef3c7" : report.verdict === "INCONCLUSIVE" ? "#e2e8f0" : "#fee2e2";
     ctx.fillStyle = badgeBg;
     ctx.fillRect(28, 100, 180, 46);
     ctx.fillStyle = badgeColor;
-    ctx.font = "800 18px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
-    ctx.fillText(report.verdict.replace("_", " "), 46, 130);
+    ctx.font = report.verdict === "INCONCLUSIVE" ? "800 15px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" : "800 18px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    ctx.fillText(report.verdict.replace("_", " "), report.verdict === "INCONCLUSIVE" ? 40 : 46, 130);
 
     ctx.fillStyle = "#102431";
     ctx.font = "700 16px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
-    ctx.fillText("Score: " + report.score + "/100", 230, 120);
+    ctx.fillText(report.verdict === "INCONCLUSIVE" ? "Score: inconclusive" : "Score: " + report.score + "/100", 230, 120);
     ctx.fillText("Runtime (#245): " + runtimeLabel(report.runtimeStatus), 400, 120);
     ctx.fillText("Loadable (#253): " + (report.loadableByReferenceRuntime ? "Yes" : "No"), 700, 120);
 

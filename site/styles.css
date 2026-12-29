@@ -577,7 +577,6 @@ textarea:focus {
 }
 
 .site-footer {
-  border-top: 1px solid var(--border);
   background: var(--surface);
   padding: 18px 0;
   font-size: 13px;
@@ -646,4 +645,16 @@ textarea:focus {
   .agent-mount .ns-splitter {
     display: none !important;
   }
+}
+
+/* Studio footer link */
+.footer-studio{flex-basis:100%}
+.site-footer a{color:var(--muted);text-decoration:underline;text-underline-offset:2px}
+.site-footer a:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:2px}
+
+/* Inconclusive browser verdict: neutral, never a green pass */
+.verdict-inconclusive {
+  background: #e2e8f0;
+  color: #334155;
+  border: 1px solid #94a3b8;
 }
